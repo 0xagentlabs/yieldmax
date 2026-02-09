@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YieldMax - Cetus Yield Optimizer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); min-height: 100vh; }
+    .glass { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); }
+    .animate-fade-in { animation: fadeIn 0.5s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="text-white">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // Cetus Pool Data
+    const poolsData = [
+      { id: 1, name: 'SUI/USDC', tokenA: 'SUI', tokenB: 'USDC', fee: 0.25, apy: 28.5, tvl: 15500000, volume24h: 3200000, risk: 'low' },
+      { id: 2, name: 'CETUS/SUI', tokenA: 'CETUS', tokenB: 'SUI', fee: 0.30, apy: 42.3, tvl: 8200000, volume24h: 2100000, risk: 'medium' },
+      { id: 3, name: 'USDC/USDT', tokenA: 'USDC', tokenB: 'USDT', fee: 0.01, apy: 8.2, tvl: 25000000, volume24h: 5500000, risk: 'low' },
+      { id: 4, name: 'SUI/ETH', tokenA: 'SUI', tokenB: 'ETH', fee: 0.30, apy: 52.1, tvl: 4500000, volume24h: 1800000, risk: 'high' },
+      { id: 5, name: 'CETUS/USDC', tokenA: 'CETUS', tokenB: 'USDC', fee: 0.25, apy: 35.7, tvl: 6800000, volume24h: 1500000, risk: 'medium' },
+      { id: 6, name: 'SUI/BUCK', tokenA: 'SUI', tokenB: 'BUCK', fee: 0.25, apy: 31.2, tvl: 3200000, volume24h: 890000, risk: 'medium' },
+      { id: 7, name: 'WBTC/USDC', tokenA: 'WBTC', tokenB: 'USDC', fee: 0.30, apy: 18.5, tvl: 12000000, volume24h: 2800000, risk: 'medium' },
+      { id: 8, name: 'SUI/SCA', tokenA: 'SUI', tokenB: 'SCA', fee: 0.30, apy: 68.4, tvl: 1800000, volume24h: 620000, risk: 'high' },
+    ];
+
+    const strategies = {
+      conservative: [
+        { poolId: 1, percentage: 50, expectedApy: 28.5 },
+        { poolId: 3, percentage: 30, expectedApy: 8.2 },
+        { poolId: 2, percentage: 20, expectedApy: 42.3 },
+      ],
+      balanced: [
+        { poolId: 1, percentage: 40, expectedApy: 28.5 },
+        { poolId: 2, percentage: 35, expectedApy: 42.3 },
+        { poolId: 3, percentage: 25, expectedApy: 8.2 },
+      ],
+      aggressive: [
+        { poolId: 4, percentage: 40, expectedApy: 52.1 },
+        { poolId: 2, percentage: 35, expectedApy: 42.3 },
+        { poolId: 8, percentage: 25, expectedApy: 68.4 },
+      ],
+    };
+
+    // Icons component
+    const Icon = ({ name, className = "w-5 h-5" }) => {
+      const icons = {
+        wallet: <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path></svg>,
+        trendingUp: <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>,
+        droplets: <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>,
+        alertCircle: <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>,
+        shield: <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>,
+        zap: <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>,
+        arrowRight: <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>,
+        arrowUpRight: <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 17L17 7M17 7H7M17 7v10"></path></svg>,
+        arrowDownRight: <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7h10v10M17 7L7 17"></path></svg>,
+        menu: <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>,
+      };
+      return icons[name] || null;
+    };
+
+    // Stats Card Component
+    const StatsCard = ({ icon, label, value, subtext, color }) => (
+      <div className="glass rounded-2xl p-6 animate-fade-in">
+        <div className="flex items-center gap-3 mb-2">
+          <div className={`p-3 ${color} rounded-lg`}>
+            <Icon name={icon} className="w-6 h-6" />
+          </div>
+          <span className="text-gray-400 text-sm">{label}</span>
+        </div>
+        <p className="text-2xl font-bold text-white">{value}</p>
+        {subtext && <p className="text-xs text-gray-500 mt-1">{subtext}</p>}
+      </div>
+    );
+
+    // Pool Dashboard Component
+    const PoolDashboard = () => {
+      const [sortBy, setSortBy] = useState('apy');
+      const sortedPools = [...poolsData].sort((a, b) => b[sortBy] - a[sortBy]);
+      const highestApy = Math.max(...poolsData.map(p => p.apy));
+      const avgApy = (poolsData.reduce((a, b) => a + b.apy, 0) / poolsData.length).toFixed(1);
+      const totalTvl = poolsData.reduce((a, b) => a + b.tvl, 0);
+
+      const getRiskColor = (risk) => {
+        switch(risk) {
+          case 'low': return 'text-green-400 bg-green-400/10';
+          case 'medium': return 'text-yellow-400 bg-yellow-400/10';
+          case 'high': return 'text-red-400 bg-red-400/10';
+          default: return 'text-gray-400 bg-gray-400/10';
+        }
+      };
+
+      return (
+        <div className="space-y-6 animate-fade-in">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <StatsCard icon="trendingUp" label="Highest APY" value={`${highestApy}%`} subtext="SUI/SCA Pool" color="bg-green-500/20" />
+            <StatsCard icon="droplets" label="Total Pools" value={poolsData.length} subtext="On Cetus Protocol" color="bg-purple-500/20" />
+            <StatsCard icon="alertCircle" label="Avg APY" value={`${avgApy}%`} color="bg-orange-500/20" />
+            <StatsCard icon="wallet" label="Total TVL" value={`$${(totalTvl/1e6).toFixed(1)}M`} color="bg-blue-500/20" />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <span className="text-gray-400 text-sm self-center">Sort by:</span>
+            {['apy', 'tvl'].map(type => (
+              <button key={type} onClick={() => setSortBy(type)}
+                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                  sortBy === type ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                }`}>
+                {type.toUpperCase()}
+              </button>
+            ))}
+          </div>
+
+          <div className="glass rounded-xl overflow-hidden">
+            <table className="w-full">
+              <thead className="bg-gray-800/50">
+                <tr>
+                  <th className="px-6 py-4 text-left text-sm font-medium text-gray-400">Pool</th>
+                  <th className="px-6 py-4 text-left text-sm font-medium text-gray-400">APY</th>
+                  <th className="px-6 py-4 text-left text-sm font-medium text-gray-400">TVL</th>
+                  <th className="px-6 py-4 text-left text-sm font-medium text-gray-400">24h Volume</th>
+                  <th className="px-6 py-4 text-left text-sm font-medium text-gray-400">Risk</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-700">
+                {sortedPools.map((pool, index) => (
+                  <tr key={pool.id} className="hover:bg-gray-800/30 transition-colors">
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <span className="text-gray-500 text-sm">#{index + 1}</span>
+                        <div>
+                          <p className="font-medium text-white">{pool.name}</p>
+                          <p className="text-sm text-gray-400">{pool.fee}% fee</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4"><span className="text-green-400 font-bold">{pool.apy.toFixed(1)}%</span></td>
+                    <td className="px-6 py-4 text-gray-300">${(pool.tvl / 1_000_000).toFixed(2)}M</td>
+                    <td className="px-6 py-4 text-gray-300">${(pool.volume24h / 1_000_000).toFixed(2)}M</td>
+                    <td className="px-6 py-4">
+                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${getRiskColor(pool.risk)}`}>{pool.risk}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    };
+
+    // Yield Optimizer Component
+    const YieldOptimizer = () => {
+      const [amount, setAmount] = useState('1000');
+      const [riskProfile, setRiskProfile] = useState('balanced');
+      const [showResult, setShowResult] = useState(false);
+
+      const handleOptimize = () => setShowResult(true);
+
+      const config = (() => {
+        const numAmount = parseFloat(amount) || 0;
+        const allocation = strategies[riskProfile];
+        const expectedReturn = allocation.reduce((acc, curr) => acc + (curr.percentage / 100) * curr.expectedApy, 0);
+        return { amount: numAmount, allocation, expectedReturn, expectedIl: riskProfile === 'conservative' ? 2 : riskProfile === 'balanced' ? 4 : 8 };
+      })();
+
+      const getRiskInfo = (profile) => {
+        const info = {
+          conservative: { label: 'Conservative', color: 'text-green-400', bg: 'bg-green-400/10', desc: 'Low risk, stable returns. Expected APY: 15-25%' },
+          balanced: { label: 'Balanced', color: 'text-yellow-400', bg: 'bg-yellow-400/10', desc: 'Mixed strategy. Expected APY: 25-40%' },
+          aggressive: { label: 'Aggressive', color: 'text-red-400', bg: 'bg-red-400/10', desc: 'High yield, higher risk. Expected APY: 40-70%' },
+        };
+        return info[profile];
+      };
+
+      const riskInfo = getRiskInfo(riskProfile);
+
+      return (
+        <div className="space-y-6 animate-fade-in">
+          <div className="glass rounded-2xl p-6">
+            <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
+              <Icon name="wallet" className="w-5 h-5 text-blue-400" /> Investment Configuration
+            </h2>
+
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-gray-300 mb-2">Investment Amount (SUI)</label>
+              <div className="relative">
+                <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)}
+                  className="w-full px-4 py-3 bg-gray-900 border border-gray-600 rounded-lg text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent" />
+                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 font-medium">SUI</span>
+              </div>
+            </div>
+
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-gray-300 mb-3">Risk Profile</label>
+              <div className="grid grid-cols-3 gap-3">
+                {['conservative', 'balanced', 'aggressive'].map((profile) => (
+                  <button key={profile} onClick={() => setRiskProfile(profile)}
+                    className={`p-4 rounded-xl border transition-all ${
+                      riskProfile === profile ? 'border-blue-500 bg-blue-500/10' : 'border-gray-600 bg-gray-800/30 hover:border-gray-500'
+                    }`}>
+                    <div className="text-center">
+                      {profile === 'conservative' && <Icon name="shield" className="w-6 h-6 mx-auto mb-2 text-green-400" />}
+                      {profile === 'balanced' && <Icon name="trendingUp" className="w-6 h-6 mx-auto mb-2 text-yellow-400" />}
+                      {profile === 'aggressive' && <Icon name="zap" className="w-6 h-6 mx-auto mb-2 text-red-400" />}
+                      <p className="text-sm font-medium capitalize text-white">{profile}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className={`mt-3 p-3 rounded-lg ${riskInfo.bg}`}>
+                <p className={`text-sm font-medium ${riskInfo.color}`}>{riskInfo.label}</p>
+                <p className="text-sm text-gray-300 mt-1">{riskInfo.desc}</p>
+              </div>
+            </div>
+
+            <button onClick={handleOptimize}
+              className="w-full py-4 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2">
+              <Icon name="zap" /> Generate Optimal Strategy
+            </button>
+          </div>
+
+          {showResult && (
+            <div className="glass rounded-2xl p-6 animate-fade-in">
+              <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
+                <Icon name="trendingUp" className="w-5 h-5 text-green-400" /> Optimized Strategy
+              </h3>
+
+              <div className="grid grid-cols-3 gap-4 mb-6">
+                <div className="bg-gray-900/50 rounded-xl p-4">
+                  <p className="text-sm text-gray-400">Expected APY</p>
+                  <p className="text-2xl font-bold text-green-400">{config.expectedReturn.toFixed(1)}%</p>
+                </div>
+                <div className="bg-gray-900/50 rounded-xl p-4">
+                  <p className="text-sm text-gray-400">Est. Annual Return</p>
+                  <p className="text-2xl font-bold text-blue-400">{((config.amount * config.expectedReturn) / 100).toFixed(2)} SUI</p>
+                </div>
+                <div className="bg-gray-900/50 rounded-xl p-4">
+                  <p className="text-sm text-gray-400">Est. IL Risk</p>
+                  <p className="text-2xl font-bold text-yellow-400">{config.expectedIl}%</p>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {config.allocation.map((item, index) => {
+                  const pool = poolsData.find(p => p.id === item.poolId);
+                  const amt = (config.amount * item.percentage) / 100;
+                  return (
+                    <div key={item.poolId} className="flex items-center gap-4 bg-gray-900/30 rounded-xl p-4">
+                      <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 font-bold">{index + 1}</div>
+                      <div className="flex-1">
+                        <div className="flex justify-between mb-1">
+                          <p className="font-medium text-white">{pool?.name}</p>
+                          <p className="text-sm font-bold text-blue-400">{item.percentage}%</p>
+                        </div>
+                        <div className="flex gap-4 text-sm text-gray-400">
+                          <span>{amt.toFixed(2)} SUI</span>
+                          <span className="text-green-400">APY: {item.expectedApy}%</span>
+                          <span className="text-yellow-400">Risk: {pool?.risk}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    // Portfolio Component
+    const Portfolio = () => {
+      const positions = [
+        { poolId: 1, poolName: 'SUI/USDC', currentValue: 750, initialValue: 700, feesEarned: 18.5, ilLoss: -8.2, netReturn: 10.3 },
+        { poolId: 2, poolName: 'CETUS/SUI', currentValue: 650, initialValue: 600, feesEarned: 22.8, ilLoss: -15.5, netReturn: 7.3 },
+      ];
+
+      const totalValue = positions.reduce((acc, pos) => acc + pos.currentValue, 0);
+      const totalReturn = positions.reduce((acc, pos) => acc + pos.netReturn, 0);
+      const totalFees = positions.reduce((acc, pos) => acc + pos.feesEarned, 0);
+      const totalIL = positions.reduce((acc, pos) => acc + pos.ilLoss, 0);
+
+      return (
+        <div className="space-y-6 animate-fade-in">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <StatsCard icon="wallet" label="Total Value" value={`${totalValue.toFixed(2)} SUI`} color="bg-blue-500/20" />
+            <StatsCard icon="trendingUp" label="Net Return" value={`+${totalReturn.toFixed(2)} SUI`} color="bg-green-500/20" />
+            <StatsCard icon="droplets" label="Fees Earned" value={`${totalFees.toFixed(2)} SUI`} color="bg-purple-500/20" />
+            <StatsCard icon="alertCircle" label="IL Impact" value={`${totalIL.toFixed(2)} SUI`} color="bg-yellow-500/20" />
+          </div>
+
+          <div className="glass rounded-2xl p-6">
+            <h3 className="text-lg font-bold mb-4">Active Positions</h3>
+            <div className="space-y-4">
+              {positions.map((pos) => (
+                <div key={pos.poolId} className="bg-gray-900/30 rounded-xl p-4">
+                  <div className="flex justify-between mb-2">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-400 font-bold">{pos.poolName[0]}</div>
+                      <p className="font-medium text-white">{pos.poolName}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-bold text-white">{pos.currentValue.toFixed(2)} SUI</p>
+                      <p className="text-sm text-green-400 flex items-center justify-end gap-1">
+                        <Icon name="arrowUpRight" className="w-3 h-3" />+{pos.netReturn.toFixed(2)} SUI
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                    <div className="bg-gray-800/50 rounded-lg p-2">
+                      <p className="text-gray-400">Fees</p>
+                      <p className="text-green-400 font-medium">+{pos.feesEarned.toFixed(2)}</p>
+                    </div>
+                    <div className="bg-gray-800/50 rounded-lg p-2">
+                      <p className="text-gray-400">IL</p>
+                      <p className="text-yellow-400 font-medium">{pos.ilLoss.toFixed(2)}</p>
+                    </div>
+                    <div className="bg-gray-800/50 rounded-lg p-2">
+                      <p className="text-gray-400">Net</p>
+                      <p className="text-green-400 font-medium">+{pos.netReturn.toFixed(2)}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-gradient-to-r from-blue-500/10 to-purple-500/10 rounded-2xl p-6 border border-blue-500/20">
+            <h3 className="text-lg font-bold mb-4">Performance vs HODL</h3>
+            <div className="grid grid-cols-4 gap-4 text-center">
+              <div>
+                <p className="text-sm text-gray-400">If HODL</p>
+                <p className="text-xl font-bold text-gray-300">{(totalValue - totalReturn).toFixed(2)} SUI</p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-400">With YieldMax</p>
+                <p className="text-xl font-bold text-green-400">{totalValue.toFixed(2)} SUI</p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-400">Extra Profit</p>
+                <p className="text-xl font-bold text-blue-400">+{totalReturn.toFixed(2)} SUI</p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-400">Improvement</p>
+                <p className="text-xl font-bold text-purple-400">+{((totalReturn / (totalValue - totalReturn)) * 100).toFixed(2)}%</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // Main App
+    const App = () => {
+      const [activeTab, setActiveTab] = useState('dashboard');
+
+      return (
+        <div className="min-h-screen p-4 md:p-8">
+          <header className="max-w-7xl mx-auto mb-8">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">YieldMax</h1>
+                <p className="text-gray-400 mt-1">Intelligent yield optimization for Cetus Protocol</p>
+                <p className="text-xs text-blue-400 mt-1">Powered by Cetus Aggregator SDK + CLMM SDK</p>
+              </div>
+              <button className="px-6 py-3 bg-blue-600 hover:bg-blue-500 rounded-xl font-medium transition-colors">Connect Wallet</button>
+            </div>
+          </header>
+
+          <div className="max-w-7xl mx-auto mb-6">
+            <div className="flex space-x-1 bg-gray-800/50 p-1 rounded-xl">
+              {[
+                { id: 'dashboard', label: '📊 Pool Dashboard' },
+                { id: 'optimize', label: '🚀 Yield Optimizer' },
+                { id: 'portfolio', label: '💼 Portfolio' },
+              ].map((tab) => (
+                <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+                  className={`flex-1 py-3 px-4 rounded-lg text-sm font-medium transition-all ${
+                    activeTab === tab.id ? 'bg-blue-600 text-white shadow' : 'text-gray-400 hover:bg-gray-700 hover:text-gray-200'
+                  }`}>
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="max-w-7xl mx-auto">
+            {activeTab === 'dashboard' && <PoolDashboard />}
+            {activeTab === 'optimize' && <YieldOptimizer />}
+            {activeTab === 'portfolio' && <Portfolio />}
+          </div>
+
+          <footer className="max-w-7xl mx-auto mt-16 pt-8 border-t border-gray-800 text-center text-gray-500 text-sm">
+            <p>Built for Sui Vibe Hackathon 2026 · Powered by Cetus Protocol</p>
+            <p className="mt-2 text-xs">⚠️ Demo project for hackathon purposes</p>
+          </footer>
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
